@@ -1,0 +1,48 @@
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fill in API keys from repository secrets
+        env:
+          TOMTOM_KEY: ${{ secrets.TOMTOM_KEY }}
+          GOOGLE_EMBED_KEY: ${{ secrets.GOOGLE_EMBED_KEY }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const f = 'js/config.js';
+            let s = fs.readFileSync(f, 'utf8');
+            s = s.replace(\"tomtomKey: ''\", 'tomtomKey: ' + JSON.stringify(process.env.TOMTOM_KEY || ''));
+            s = s.replace(\"googleEmbedKey: ''\", 'googleEmbedKey: ' + JSON.stringify(process.env.GOOGLE_EMBED_KEY || ''));
+            fs.writeFileSync(f, s);
+            console.log('TomTom key set:', !!process.env.TOMTOM_KEY, '| Google embed key set:', !!process.env.GOOGLE_EMBED_KEY);
+          "
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: .
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
