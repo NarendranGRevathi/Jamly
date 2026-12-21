@@ -58,21 +58,32 @@ applyTheme();
 /* =========================================================
    Map
    ========================================================= */
-const CARTO = 'https://{s}.basemaps.cartocdn.com/rastertiles';
+// Map tiles. With a TomTom key (needed for live traffic anyway), Streets and Night use TomTom's
+// map tiles, which are part of the same free plan. Without one, they fall back to OpenStreetMap.
+const TT_TILE = 'https://api.tomtom.com/map/1/tile';
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}';
+const ESRI_LABELS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}';
+const OSM_TILES = 'https://tile.openstreetmap.org/{z}/{x}/{y}.png';
 const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
-const CARTO_ATTR = `${OSM} &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>`;
+const TT_ATTR = '&copy; <a href="https://www.tomtom.com" target="_blank" rel="noopener">TomTom</a>';
 const ESRI_ATTR = 'Imagery &copy; Esri, Maxar, Earthstar Geographics';
-const BASEMAPS = {
-  streets: [[`${CARTO}/voyager/{z}/{x}/{y}{r}.png`, { subdomains: 'abcd', maxNativeZoom: 20, attribution: CARTO_ATTR }]],
-  satellite: [[ESRI, { maxNativeZoom: 19, attribution: ESRI_ATTR }]],
-  hybrid: [
-    [ESRI, { maxNativeZoom: 19, attribution: ESRI_ATTR }],
-    [`${CARTO}/voyager_only_labels/{z}/{x}/{y}{r}.png`, { subdomains: 'abcd', maxNativeZoom: 20, pane: 'labels', attribution: CARTO_ATTR }],
-  ],
-  terrain: [['https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 17, attribution: `${OSM}, SRTM | &copy; <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA)` }]],
-  dark: [[`${CARTO}/dark_all/{z}/{x}/{y}{r}.png`, { subdomains: 'abcd', maxNativeZoom: 20, attribution: CARTO_ATTR }]],
-};
+
+function basemapLayers(id) {
+  const key = S.tomtomKey();
+  const tt = (style) => [`${TT_TILE}/basic/${style}/{z}/{x}/{y}.png?key=${encodeURIComponent(key)}&tileSize=256`, { maxNativeZoom: 20, attribution: TT_ATTR }];
+  const osm = (extra = {}) => [OSM_TILES, { maxNativeZoom: 19, attribution: OSM, ...extra }];
+  switch (id) {
+    case 'satellite': return [[ESRI, { maxNativeZoom: 19, attribution: ESRI_ATTR }]];
+    case 'hybrid': return [
+      [ESRI, { maxNativeZoom: 19, attribution: ESRI_ATTR }],
+      [ESRI_LABELS, { maxNativeZoom: 19, pane: 'labels' }],
+    ];
+    case 'terrain': return [['https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png', { subdomains: 'abc', maxNativeZoom: 17, attribution: `${OSM}, SRTM | &copy; <a href="https://opentopomap.org" target="_blank" rel="noopener">OpenTopoMap</a> (CC-BY-SA)` }]];
+    case 'dark': return [key ? tt('night') : osm({ className: 'tiles-night' })];
+    default: return [key ? tt('main') : osm()];
+  }
+}
+const BASE_IDS = new Set(['streets', 'satellite', 'hybrid', 'terrain', 'dark']);
 const DARK_BASES = new Set(['dark', 'satellite', 'hybrid']);
 
 function parseHash() {
@@ -103,9 +114,9 @@ let baseId = null;
 const defaultBase = () => S.settings.basemap || (isDark() ? 'dark' : 'streets');
 
 function setBasemap(id, remember = false) {
-  if (!BASEMAPS[id]) id = 'streets';
+  if (!BASE_IDS.has(id)) id = 'streets';
   if (baseGroup) map.removeLayer(baseGroup);
-  baseGroup = L.layerGroup(BASEMAPS[id].map(([url, o]) => L.tileLayer(url, { maxZoom: 20, detectRetina: false, ...o }))).addTo(map);
+  baseGroup = L.layerGroup(basemapLayers(id).map(([url, o]) => L.tileLayer(url, { maxZoom: 20, detectRetina: false, ...o }))).addTo(map);
   baseId = id;
   if (remember) S.save({ basemap: id });
   document.body.dataset.base = id;

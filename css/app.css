@@ -71,6 +71,7 @@ h2, h3 { margin: 0; letter-spacing: -0.01em; }
 
 /* ---------- Map ---------- */
 #map { position: fixed; inset: 0; background: var(--bg); z-index: 0; }
+.tiles-night { filter: invert(1) hue-rotate(180deg) brightness(.85) contrast(.9) saturate(.6); }
 .leaflet-container { font-family: var(--font); background: var(--bg); }
 .leaflet-control-attribution {
   background: var(--surface) !important; color: var(--muted) !important; border-radius: 8px 8px 0 0;

@@ -30,7 +30,8 @@ Jamly is a static web app. It has **no server, no database, no analytics, no coo
 | What | Provider | Key needed |
 |---|---|---|
 | Live traffic flow, incidents, search, routing | [TomTom](https://developer.tomtom.com) | Yes, free tier |
-| Streets and night maps, labels | [CARTO](https://carto.com) / [OpenStreetMap](https://www.openstreetmap.org) | No |
+| Streets and night maps | [TomTom](https://developer.tomtom.com) map tiles (same key). Without a key: [OpenStreetMap](https://www.openstreetmap.org) | Same TomTom key |
+| Satellite labels | Esri World Boundaries and Places | No |
 | Satellite imagery | [Esri World Imagery](https://www.arcgis.com/home/item.html?id=10df2279f9684e4a9f6a7f08febac2a9) | No |
 | Terrain | [OpenTopoMap](https://opentopomap.org) | No |
 | Search without a TomTom key | [Nominatim](https://nominatim.org) | No |
@@ -64,7 +65,7 @@ Your key never goes into git history. Like any browser map app, the key is visib
 The free map servers in this app are meant for light use. If Jamly gets real traffic:
 
 - Watch your TomTom usage. The free tier has a daily request limit.
-- Read the tile usage policies for [CARTO](https://carto.com/legal), [Esri](https://www.esri.com/en-us/legal/terms/full-master-agreement) and [OpenTopoMap](https://opentopomap.org/about), and switch to a paid tile plan (TomTom, MapTiler, Stadia, Mapbox and others) if needed. The tile URLs are in `BASEMAPS` at the top of `js/app.js`.
+- Read the tile usage policies for [OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/) (used only when no TomTom key is set), [Esri](https://www.esri.com/en-us/legal/terms/full-master-agreement) and [OpenTopoMap](https://opentopomap.org/about), and switch to a paid tile plan (TomTom, MapTiler, Stadia, Mapbox and others) if needed. The tile URLs are in `basemapLayers()` near the top of `js/app.js`.
 
 ## Project layout
 

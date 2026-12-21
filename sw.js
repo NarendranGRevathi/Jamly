@@ -1,6 +1,6 @@
 // Caches only Jamly's own files so the app opens fast and offline.
 // Map tiles and traffic data are never cached here: they always come live.
-const VERSION = 'jamly-v1';
+const VERSION = 'jamly-v2';
 const SHELL = [
   './', 'index.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png',
   'js/app.js', 'js/store.js', 'js/traffic.js', 'js/geo.js', 'js/cities.js', 'js/config.js',
