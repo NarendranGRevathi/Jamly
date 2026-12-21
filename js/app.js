@@ -82,7 +82,11 @@ async function checkKey() {
     const r = await fetch(`https://api.tomtom.com/map/1/tile/basic/main/0/0/0.png?key=${encodeURIComponent(key)}&tileSize=256`, { credentials: 'omit', cache: 'no-store' });
     if (r.ok) return;
     let msg = '';
-    try { msg = (await r.text()).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180); } catch { /* ignore */ }
+    try {
+      const t = await r.text();
+      try { const j = JSON.parse(t); msg = j.detailedError?.message || j.errorText || j.message || ''; } catch { msg = t.replace(/<[^>]*>/g, ' '); }
+      msg = msg.replace(/\s+/g, ' ').trim().slice(0, 180);
+    } catch { /* ignore */ }
     keyProblem = { status: r.status, msg };
   } catch {
     if (navigator.onLine !== false) keyProblem = { status: 0, msg: '' };
@@ -93,7 +97,9 @@ function keyProblemHTML() {
   const p = keyProblem || {};
   const why = p.status === 0
     ? 'TomTom could not be reached. This usually means the key is not allowed on this website.'
-    : `TomTom answered <b>${p.status}</b>${p.msg ? `: “${esc(p.msg)}”` : ''}.`;
+    : p.status === 401
+      ? `TomTom does not recognise this key (error 401${p.msg ? `: “${esc(p.msg)}”` : ''}). The saved key is wrong or incomplete.`
+      : `TomTom answered <b>${p.status}</b>${p.msg ? `: “${esc(p.msg)}”` : ''}.`;
   return `<div class="empty">
     <div class="empty-art warn">${ic('key')}</div>
     <h3>TomTom refused the API key</h3>

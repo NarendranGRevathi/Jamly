@@ -558,6 +558,7 @@ body.scanning .topbar .search::after {
   .city-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 899px) {
+  body:has(.sheet[data-state="full"]) .fabs-bottom, body:has(.sheet[data-state="full"]) .legend { opacity: 0; pointer-events: none; }
   .street.show ~ .fabs-bottom { opacity: 0; pointer-events: none; }
 }
 @media (max-width: 360px) {
