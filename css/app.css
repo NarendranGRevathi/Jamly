@@ -328,6 +328,8 @@ button.inc:active { transform: scale(.99); }
 .seg-opt { height: 34px; border-radius: 9px; font-size: 13px; font-weight: 650; color: var(--muted); transition: background .2s, color .2s; }
 .seg-opt.active { background: var(--surface-solid); color: var(--text); box-shadow: var(--shadow-sm); }
 .tips { list-style: none; padding: 0; margin: 14px 0 8px; display: flex; flex-direction: column; gap: 10px; }
+.tips.left { text-align: left; margin: 4px 0; }
+.tips li span { flex: 1; }
 .tips li { display: flex; gap: 10px; font-size: 14px; line-height: 1.4; }
 .tips .ic { color: var(--brand-1); width: 18px; height: 18px; margin-top: 1px; }
 .drive-status { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 600; margin: 8px 0 10px; }

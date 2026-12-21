@@ -68,8 +68,48 @@ const OSM = '&copy; <a href="https://www.openstreetmap.org/copyright" target="_b
 const TT_ATTR = '&copy; <a href="https://www.tomtom.com" target="_blank" rel="noopener">TomTom</a>';
 const ESRI_ATTR = 'Imagery &copy; Esri, Maxar, Earthstar Geographics';
 
-function basemapLayers(id) {
+/* ---------- TomTom key check ----------
+   Map tiles and traffic tiles fail silently when TomTom refuses a key, so we test it once
+   and show the exact reason instead of a blank map. */
+let keyProblem = null; // null = fine or unknown; { status, msg } = refused
+const keyBad = () => !!(keyProblem && S.tomtomKey());
+
+async function checkKey() {
+  keyProblem = null;
   const key = S.tomtomKey();
+  if (!key) return;
+  try {
+    const r = await fetch(`https://api.tomtom.com/map/1/tile/basic/main/0/0/0.png?key=${encodeURIComponent(key)}&tileSize=256`, { credentials: 'omit', cache: 'no-store' });
+    if (r.ok) return;
+    let msg = '';
+    try { msg = (await r.text()).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 180); } catch { /* ignore */ }
+    keyProblem = { status: r.status, msg };
+  } catch {
+    if (navigator.onLine !== false) keyProblem = { status: 0, msg: '' };
+  }
+}
+
+function keyProblemHTML() {
+  const p = keyProblem || {};
+  const why = p.status === 0
+    ? 'TomTom could not be reached. This usually means the key is not allowed on this website.'
+    : `TomTom answered <b>${p.status}</b>${p.msg ? `: “${esc(p.msg)}”` : ''}.`;
+  return `<div class="empty">
+    <div class="empty-art warn">${ic('key')}</div>
+    <h3>TomTom refused the API key</h3>
+    <p>${why} The map below uses OpenStreetMap until this is fixed. Live traffic is paused.</p>
+    <ul class="tips left">
+      <li>${ic('check')}<span>In the TomTom dashboard, open your key and check <b>Map Display API</b>, <b>Traffic API</b>, <b>Search API</b> and <b>Routing API</b> are all ticked.</span></li>
+      <li>${ic('check')}<span>If you set allowed domains, include <b>${esc(location.hostname)}</b> (or remove the restriction).</span></li>
+      <li>${ic('check')}<span>Copy the key again (the long “API key”, not its name). New keys can take a few minutes to start working.</span></li>
+    </ul>
+    <a class="btn btn-ghost" href="https://developer.tomtom.com/user/me/apps" target="_blank" rel="noopener">${ic('external')}Open TomTom dashboard</a>
+    <button class="btn btn-primary" data-act="recheck">${ic('refresh')}Check again</button>
+  </div>`;
+}
+
+function basemapLayers(id) {
+  const key = keyBad() ? '' : S.tomtomKey();
   const tt = (style) => [`${TT_TILE}/basic/${style}/{z}/{x}/{y}.png?key=${encodeURIComponent(key)}&tileSize=256`, { maxNativeZoom: 20, attribution: TT_ATTR }];
   const osm = (extra = {}) => [OSM_TILES, { maxNativeZoom: 19, attribution: OSM, ...extra }];
   switch (id) {
@@ -109,6 +149,13 @@ map.createPane('labels').style.zIndex = 380;
 map.getPane('traffic').style.pointerEvents = 'none';
 map.getPane('labels').style.pointerEvents = 'none';
 
+async function applyKey() {
+  await checkKey();
+  setBasemap(baseId || defaultBase());
+  scan();
+  renderAhead();
+}
+
 let baseGroup = null;
 let baseId = null;
 const defaultBase = () => S.settings.basemap || (isDark() ? 'dark' : 'streets');
@@ -130,7 +177,7 @@ let flowErrShown = 0;
 function refreshFlow() {
   if (flowLayer) { map.removeLayer(flowLayer); flowLayer = null; }
   const key = S.tomtomKey();
-  const on = S.settings.traffic && !!key;
+  const on = S.settings.traffic && !!key && !keyBad();
   $('#btnTraffic').setAttribute('aria-pressed', String(S.settings.traffic));
   $('#btnTraffic').classList.toggle('on', S.settings.traffic);
   $('#optTraffic').checked = S.settings.traffic;
@@ -142,7 +189,13 @@ function refreshFlow() {
     attribution: 'Traffic &copy; <a href="https://www.tomtom.com" target="_blank" rel="noopener">TomTom</a>',
   });
   flowLayer.on('tileerror', () => {
-    if (Date.now() - flowErrShown > 60000) { flowErrShown = Date.now(); toast('Live traffic tiles could not load. Check your connection or TomTom key.'); }
+    if (checkKey.running || Date.now() - flowErrShown < 60000) return;
+    checkKey.running = true;
+    flowErrShown = Date.now();
+    applyKey().then(() => {
+      if (keyBad()) { setTab('hot'); toast('TomTom refused the API key. See the Hotspots panel for why.', 5000); }
+      else toast('Live traffic tiles could not load. Check your connection.');
+    }).finally(() => { checkKey.running = false; });
   });
   flowLayer.addTo(map);
 }
@@ -177,6 +230,7 @@ async function scan() {
   const key = S.tomtomKey();
   if (!S.settings.hotspots) { hsLayer.clearLayers(); incidents = []; return renderHot('off'); }
   if (!key) { hsLayer.clearLayers(); incidents = []; return renderHot('nokey'); }
+  if (keyBad()) { hsLayer.clearLayers(); incidents = []; return renderHot('badkey'); }
   if (map.getZoom() < MIN_SCAN_ZOOM) { hsLayer.clearLayers(); incidents = []; return renderHot('zoom'); }
   hsCtrl?.abort();
   const ctrl = new AbortController();
@@ -321,6 +375,7 @@ function renderHot(state) {
     </div>`;
     return;
   }
+  if (state === 'badkey') { el.innerHTML = keyProblemHTML(); return; }
   if (state === 'off') {
     el.innerHTML = `<div class="empty"><div class="empty-art">${ic('flame')}</div><h3>Hotspots are hidden</h3>
       <p>Turn them on to see jams, accidents and closures on the map.</p>
@@ -612,7 +667,7 @@ function showResults(list, box = $('#searchResults')) {
 async function runSearch(q, box, typeahead) {
   q = q.trim();
   if (q.length < 2) { box.hidden = true; return; }
-  const key = S.tomtomKey();
+  const key = keyBad() ? '' : S.tomtomKey();
   if (typeahead && !key) return; // Nominatim: only on explicit search.
   searchCtrl?.abort();
   const ctrl = new AbortController();
@@ -918,8 +973,8 @@ $('#settingsDialog').addEventListener('close', () => {
   });
   applyTheme();
   setBasemap(defaultBase());
-  if (S.tomtomKey() !== keyBefore) toast(S.tomtomKey() ? 'Live traffic connected' : 'Live traffic key removed');
-  scan();
+  if (S.tomtomKey() !== keyBefore) applyKey().then(() => toast(!S.tomtomKey() ? 'Live traffic key removed' : keyBad() ? 'TomTom refused this key' : 'Live traffic connected'));
+  else scan();
   renderAhead();
   if (routes.length) renderRoutes();
 });
@@ -934,6 +989,7 @@ const actions = {
   zoomout: () => map.zoomOut(),
   settings: (d) => openSettings(d.focus === 'key'),
   rescan: () => scan(),
+  recheck: async () => { $('#hotPanel').innerHTML = '<div class="skeleton"></div>'; await applyKey(); toast(keyBad() ? 'TomTom still refuses the key' : 'Live traffic connected'); },
   'hotspots-on': () => { S.save({ hotspots: true }); $('#optHotspots').checked = true; scan(); },
   filter: (d) => { hsFilter = d.g; drawHotspots(); renderHot('ok'); },
   inc: (d) => { const i = incidents[+d.i]; if (i) { if (!mqDesk.matches) setSheet('peek'); openIncident(i, true); } },
@@ -1103,6 +1159,7 @@ setBasemap(defaultBase());
 setSheet('peek');
 renderAhead();
 scan();
+applyKey();
 
 if (!S.welcomed() && !start) {
   const w = $('#welcome');
